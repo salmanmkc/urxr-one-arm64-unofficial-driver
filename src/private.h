@@ -73,6 +73,12 @@ Environment:
 
 #define DEFAULT_REGISTRY_TRANSFER_SIZE 65536
 
+//
+// Upper bound for a single bulk/stream URB. Large requests are split into
+// sequential stages of at most this size.
+//
+#define MAX_BULK_STAGE_SIZE (4 * 1024 * 1024)
+
 #define IDLE_CAPS_TYPE IdleUsbSelectiveSuspend
 
 
@@ -156,6 +162,10 @@ typedef struct _PIPE_CONTEXT {
 
     BOOLEAN  StreamConfigured;
 
+    // TRUE when the endpoint companion descriptor advertises MaxStreams > 0.
+    // User mode appends a UsbStreamRequest trailer to every buffer for such pipes.
+    BOOLEAN  DescriptorHasStreams;
+
 #if (NTDDI_VERSION >= NTDDI_WIN8)
     USBSAMP_STREAM_INFO    StreamInfo;
 #endif
@@ -178,6 +188,9 @@ typedef struct _REQUEST_CONTEXT {
     ULONG             Numxfer;
     ULONG_PTR         VirtualAddress; // va for next segment of xfer.
     BOOLEAN           Read; // TRUE if Read
+    ULONG             StageMax;       // max bytes per URB for this request
+    ULONG             LastStageLength;
+    USBD_PIPE_HANDLE  UsbdPipeHandle; // bulk or stream pipe handle used for the URBs
 } REQUEST_CONTEXT, * PREQUEST_CONTEXT;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(REQUEST_CONTEXT, GetRequestContext)
@@ -363,14 +376,10 @@ InitializePipeContextForSuperSpeedBulkPipe(
     );
 
 USBD_PIPE_HANDLE
-GetStreamPipeHandleFromBulkPipe(
-    _In_ WDFUSBPIPE Pipe
-    );
-
-VOID
-ConfigureStreamPipeHandleForRequest(
-    _In_ WDFREQUEST       Request,
-    _In_ WDFUSBPIPE       Pipe
+GetStreamPipeHandleForStreamId(
+    _In_ WDFUSBPIPE Pipe,
+    _In_ ULONG      StreamId,
+    _Out_ PULONG    MaximumTransferSize
     );
 
 #endif

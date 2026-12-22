@@ -144,15 +144,9 @@ Return Value:
     pStreamInfo->StreamList = NULL;
 
     pipeContext->StreamConfigured = FALSE;
+    pipeContext->DescriptorHasStreams = FALSE;
 
-    //
-    // Validate that the endpoint/pipe is of type BULK.
-    // Streams are only allowed on a SS BULK endpoint.
-    // Also ensure that the bus actually supports streams
-    // before proceeding
-    //
-    if (pipeInfo.PipeType != WdfUsbPipeTypeBulk ||
-        DeviceContext->NumberOfStreamsSupportedByController == 0) {
+    if (pipeInfo.PipeType != WdfUsbPipeTypeBulk) {
         status = STATUS_SUCCESS;
         goto End;
     }
@@ -177,6 +171,7 @@ Return Value:
         } else {
 
             supportedStreams = 1 << maxStreams;
+            pipeContext->DescriptorHasStreams = TRUE;
         }
 
     } else {
@@ -192,8 +187,23 @@ Return Value:
         goto End;
     }
 
+    //
+    // The endpoint wants streams but the host controller cannot provide them.
+    // Leave the pipe unconfigured; stream I/O on it fails with
+    // STATUS_NOT_SUPPORTED instead of silently doing plain bulk.
+    //
+    if (DeviceContext->NumberOfStreamsSupportedByController == 0) {
+        UsbSamp_DbgPrint(1, ("Endpoint 0x%02X requests streams but the controller supports none.\n", endpointAddress));
+        status = STATUS_SUCCESS;
+        goto End;
+    }
+
     if (supportedStreams > DeviceContext->NumberOfStreamsSupportedByController) {
         supportedStreams = DeviceContext->NumberOfStreamsSupportedByController;
+    }
+
+    if (supportedStreams > USB_STREAM_MAX_STREAM_ID) {
+        supportedStreams = USB_STREAM_MAX_STREAM_ID;
     }
 
     pStreamInfo->NumberOfStreams = supportedStreams;
@@ -216,6 +226,10 @@ Return Value:
         goto End;
     }
 
+    //
+    // Sets StreamInfoVersion (the stack rejects 0) and zeroes the stream
+    // array; the stack fills in the stream IDs and handles.
+    //
     UsbBuildOpenStaticStreamsRequest(pUrb,
                                      WdfUsbTargetPipeWdmGetPipeHandle(Pipe),
                                      (USHORT)pStreamInfo->NumberOfStreams,
@@ -257,109 +271,57 @@ End:
 
 
 USBD_PIPE_HANDLE
-GetStreamPipeHandleFromBulkPipe(
-    _In_ WDFUSBPIPE                 Pipe
+GetStreamPipeHandleForStreamId(
+    _In_ WDFUSBPIPE                 Pipe,
+    _In_ ULONG                      StreamId,
+    _Out_ PULONG                    MaximumTransferSize
     )
 /*++
 
 Routine Description:
 
-    This routine gets a stream USBD_PIPE_HANDLE from a super speed bulk pipe
-
-Arguments:
-
-    Pipe - Bulk Pipe
+    Returns the USBD_PIPE_HANDLE and per-URB maximum transfer size of the
+    given stream on a SuperSpeed bulk pipe with opened static streams.
 
 Return Value:
 
-    A stream's USBD_PIPE_HANDLE
+    The stream's USBD_PIPE_HANDLE, or NULL if the stream is not available.
 
 --*/
 {
     PPIPE_CONTEXT               pipeContext;
-
     PUSBSAMP_STREAM_INFO        pStreamInfo;
-    USBD_PIPE_HANDLE            streamPipeHandle;
-    ULONG                       index;
+    ULONG                       i;
+
+    *MaximumTransferSize = 0;
 
     pipeContext = GetPipeContext(Pipe);
 
-    if (pipeContext->StreamConfigured == FALSE)
-    {
-        streamPipeHandle = NULL;
-        goto End;
+    if (pipeContext->StreamConfigured == FALSE) {
+        return NULL;
     }
 
     pStreamInfo = &pipeContext->StreamInfo;
 
-    if (pStreamInfo->NumberOfStreams == 0 ||
-        pStreamInfo->StreamList == NULL)
-    {
-         streamPipeHandle = NULL;
-         goto End;
+    if (pStreamInfo->StreamList == NULL ||
+        StreamId < USB_STREAM_MIN_STREAM_ID ||
+        StreamId > USB_STREAM_MAX_STREAM_ID) {
+        return NULL;
     }
 
-    //
-    // Specify one associate stream's PipeHandle as the super speed bulk endpoint's PipeHandle
-    //
-    index = 1;
+    for (i = 0; i < pStreamInfo->NumberOfStreams; i++) {
+        if (pStreamInfo->StreamList[i].StreamID == StreamId) {
+            if (pStreamInfo->StreamList[i].PipeHandle == NULL ||
+                pStreamInfo->StreamList[i].MaximumTransferSize == 0) {
+                return NULL;
+            }
+            *MaximumTransferSize = pStreamInfo->StreamList[i].MaximumTransferSize;
+            return pStreamInfo->StreamList[i].PipeHandle;
+        }
+    }
 
-    streamPipeHandle = pStreamInfo->StreamList[index].PipeHandle;
-
-End:
-    return streamPipeHandle;
-
+    return NULL;
 }
-
-VOID
-ConfigureStreamPipeHandleForRequest(
-    _In_ WDFREQUEST       Request,
-    _In_ WDFUSBPIPE       Pipe
-    )
-/*++
-
-Routine Description:
-
-    The framework has formated request for super speed bulk pipe.
-    For stream transfer, use the associated stream's PipeHandle for transfer.
-
-Arguments:
-
-    Request - Read/Write Request.
-
-    Pipe - Bulk Pipe
-
-Return Value:
-
-    NULL
-
---*/
-{
-    PIRP                irp;
-    PIO_STACK_LOCATION  irpSp;
-    PURB                urb;
-
-    //
-    // Get the IRP that is associated with the framework request object.
-    //
-    irp = WdfRequestWdmGetIrp(Request);
-
-    //
-    // Obtain the next-lower driver's I/O stack location in the IRP
-    //
-    irpSp = IoGetNextIrpStackLocation(irp);
-
-    //
-    // The framework uses pipe's Pipehandle for data transfer by default.
-    // For stream transfer, we should use the associated stream's PipeHandle of
-    // the super speed bulk pipe for transfer. Replace the PipeHandle with
-    // its associated stream's PipeHandle .
-    //
-    urb = irpSp->Parameters.Others.Argument1;
-    urb->UrbBulkOrInterruptTransfer.PipeHandle = GetStreamPipeHandleFromBulkPipe(Pipe);
-
-}
-
 
 #endif
 
