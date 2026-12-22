@@ -1,0 +1,117 @@
+;/*++
+;
+;Module Name:
+;
+;    UsbStreamDriver.inf (ARM64 community port)
+;
+;Abstract:
+;    Unofficial ARM64 build of a USB stream function driver that is
+;    interface-compatible with the GravityXR "UsbStreamDriver" (URXR One).
+;    Derived from the Microsoft usbsamp sample (MS-PL).
+;
+;    Class, ClassGuid, Provider, version, service name and device interface
+;    GUID intentionally match the vendor x64 package so that the vendor
+;    user-mode stack (libusb UsbStream backend) and install.cmd accept it.
+;
+;    Requires Windows 10 2004 (19041) or later (ExAllocatePool2).
+;--*/
+
+
+[Version]
+Signature = "$WINDOWS NT$"
+Class = UsbStreamDriver
+ClassGuid = {CCD006EF-FF35-4AD5-8B8A-BC00F2ADFCBC}
+Provider = %ManufacturerName%
+DriverVer = 01/22/2026,13.27.38.855
+CatalogFile = UsbStreamDrivers.cat
+PnpLockdown = 1
+
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+
+[SourceDisksNames]
+1 = %DiskDescription%,,,
+
+
+[SourceDisksFiles]
+UsbStreamDriver.sys = 1
+
+
+; ================= Class section =====================
+
+
+[ClassInstall32]
+Addreg = UsbStreamDriverClassReg
+
+
+[UsbStreamDriverClassReg]
+HKR,,,0,%ClassName%
+HKR,,Icon,,-5
+
+
+; ================= Device section =====================
+
+
+[Manufacturer]
+%ManufacturerName% = UsbStreamDriver, NTarm64.10.0...19041
+
+
+[UsbStreamDriver.NTarm64.10.0...19041]
+%USB\VID_2207&PID_0006.DeviceDesc% = UsbStreamDriver.Dev, USB\VID_2207&PID_0006&MI_02
+%USB\VID_371A&PID_0101.DeviceDesc% = UsbStreamDriver.Dev, USB\VID_371A&PID_0101&MI_02
+
+
+[UsbStreamDriver.Dev.NT]
+CopyFiles = Files.Ext
+
+
+[Files.Ext]
+UsbStreamDriver.sys
+
+
+[UsbStreamDriver.Dev.NT.Services]
+Addservice = UsbStreamDriver, 0x00000002, AddService
+
+
+[AddService]
+DisplayName   = %DriverSvcDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %13%\UsbStreamDriver.sys
+AddReg        = ParametersAddReg
+
+
+[ParametersAddReg]
+HKR,"Parameters","MaximumTransferSize",0x10001,104857600
+HKR,"Parameters","EnableSelectiveSuspend",0x10003,0
+
+
+[UsbStreamDriver.Dev.NT.HW]
+AddReg = DeviceParametersAddReg
+
+
+[DeviceParametersAddReg]
+HKR,,"DeviceInterfaceGUIDs",0x00010000,"{a3061700-2169-47f0-8b7f-a2699698d02f}"
+
+
+[UsbStreamDriver.Dev.NT.Wdf]
+KmdfService = UsbStreamDriver, WdfSection
+
+
+[WdfSection]
+KmdfLibraryVersion = 1.15
+
+
+;---------------------------------------------------------------;
+
+
+[Strings]
+ManufacturerName                 = "GravityXR Electronics and Technology Co., Ltd. USB Stream Driver"
+DiskDescription                  = "UsbStreamDriver Installation Disk"
+DriverSvcDesc                    = "UsbStreamDriver Driver"
+ClassName                        = "UsbStreamDriver Device"
+USB\VID_2207&PID_0006.DeviceDesc = "UsbStreamDriver Driver for Device (ARM64 community port)"
+USB\VID_371A&PID_0101.DeviceDesc = "UsbStreamDriver Driver for Device (ARM64 community port)"
