@@ -3,8 +3,10 @@
 An unofficial ARM64 build of the USB "stream" function driver used by
 URXR Connect (companion mode for Unseen Reality URXR One glasses). The
 vendor ships this driver for x64 only (`UsbStreamDriver.sys`, KMDF 1.15,
-`NTamd64`). Under emulation, Windows on ARM can run x64 apps but not x64
-kernel drivers, so this is the one hard blocker.
+`NTamd64`). Windows on ARM can run x64 apps under emulation but can't load
+x64 kernel drivers, so the vendor's driver never loads there. This repo is a
+native ARM64 build of that driver, so the rest of the x64 software can run
+under emulation as normal.
 
 > [!WARNING]
 > **Experimental and untested on hardware.** It builds, passes `infverif`
