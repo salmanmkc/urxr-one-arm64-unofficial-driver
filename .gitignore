@@ -1,0 +1,9 @@
+build/
+packages/
+*.pfx
+*.cer
+*.exe
+*.obj
+*.pdb
+*.sys
+*.cat
