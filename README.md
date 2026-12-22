@@ -38,8 +38,11 @@ The INF reuses the vendor's Class, ClassGuid, Provider and `DriverVer`
 as already installed and skips its x64 package.
 
 Differences from the vendor driver:
-- Bulk-stream transfers are split into stages of up to 4 MB each, run one
-  after another. Parallel URBs are not implemented.
+- Each read or write goes out as one USB transfer, and the queue handles
+  requests in parallel, so libusb can keep several in flight. A buffer bigger
+  than 4 MB (or the stream's per-transfer limit) is sent in chunks one after
+  another rather than all at once. The vendor's libusb sends one buffer per
+  transfer, so this shouldn't come up in practice.
 - Selective suspend is off by default. To turn it on, set
   `HKLM\SYSTEM\CurrentControlSet\Services\UsbStreamDriver\Parameters\EnableSelectiveSuspend` to 1.
 - If the USB controller can't open bulk streams, the device still starts.
