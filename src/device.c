@@ -298,7 +298,7 @@ Return Value:
     // Register a device interface so that app can find our device and talk to it.
     //
     status = WdfDeviceCreateDeviceInterface(device,
-                        (LPGUID) &GUID_CLASS_USBSAMP_USB,
+                        (LPGUID) &GUID_CLASS_USB_STREAM_USB,
                         NULL);// Reference String
     if (!NT_SUCCESS(status)) {
         UsbSamp_DbgPrint(1, ("WdfDeviceCreateDeviceInterface failed  0x%x\n", status));
@@ -372,11 +372,24 @@ Return Value:
     //
     // Enable wait-wake and idle timeout if the device supports it
     //
-    if (pDeviceContext->WaitWakeEnable){
-        status = SetPowerPolicy(Device);
-        if (!NT_SUCCESS (status)) {
-            UsbSamp_DbgPrint(3, ("UsbSampSetPowerPolicy failed\n"));
-            return status;
+    //
+    // Selective suspend is opt-in (Parameters\EnableSelectiveSuspend = 1).
+    // Idling the tracking/data interface adds resume latency for a
+    // head-mounted display.
+    //
+    if (pDeviceContext->WaitWakeEnable) {
+        ULONG enableSelectiveSuspend = 0;
+
+        ReadFdoRegistryKeyValue(WdfGetDriver(),
+                                L"EnableSelectiveSuspend",
+                                &enableSelectiveSuspend);
+
+        if (enableSelectiveSuspend != 0) {
+            status = SetPowerPolicy(Device);
+            if (!NT_SUCCESS (status)) {
+                UsbSamp_DbgPrint(3, ("UsbSampSetPowerPolicy failed\n"));
+                return status;
+            }
         }
     }
 
