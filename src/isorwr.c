@@ -554,6 +554,12 @@ Return Value:
 {
     UNREFERENCED_PARAMETER(Queue);
 
+    //
+    // Bulk and stream reads/writes are sent in stages. Stop sending further
+    // stages so the request finishes with what has already transferred.
+    //
+    InterlockedExchange(&GetRequestContext(Request)->Stopping, 1);
+
     if (ActionFlags & WdfRequestStopActionSuspend ) {
         WdfRequestStopAcknowledge(Request, FALSE); // Don't requeue
     } 

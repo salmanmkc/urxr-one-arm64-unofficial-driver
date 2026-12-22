@@ -27,6 +27,43 @@ Environment:
 
 #include "private.h"
 
+//
+// Sends the formatted request unless EvtIoStop has marked it as stopping.
+// If EvtIoStop runs between the check and the send, its cancel finds
+// nothing in flight, so the flag is checked again after sending. The
+// reference keeps the request valid if it completes inline.
+//
+static
+BOOLEAN
+SendStage(
+    _In_ WDFREQUEST         Request,
+    _In_ WDFUSBPIPE         Pipe,
+    _In_ PREQUEST_CONTEXT   RwContext,
+    _Out_ NTSTATUS         *Status
+    )
+{
+    if (InterlockedCompareExchange(&RwContext->Stopping, 0, 0) != 0) {
+        *Status = STATUS_CANCELLED;
+        return FALSE;
+    }
+
+    WdfObjectReference(Request);
+
+    if (!WdfRequestSend(Request, WdfUsbTargetPipeGetIoTarget(Pipe), WDF_NO_SEND_OPTIONS)) {
+        *Status = WdfRequestGetStatus(Request);
+        WdfObjectDereference(Request);
+        return FALSE;
+    }
+
+    if (InterlockedCompareExchange(&RwContext->Stopping, 0, 0) != 0) {
+        WdfRequestCancelSentRequest(Request);
+    }
+
+    WdfObjectDereference(Request);
+    *Status = STATUS_PENDING;
+    return TRUE;
+}
+
 static
 NTSTATUS
 ReadStreamTrailer(
@@ -238,8 +275,7 @@ ReadWriteBulkEndPoints(
     rwContext->LastStageLength = stageLength;
     rwContext->UsbdPipeHandle  = usbdPipeHandle;
 
-    if (!WdfRequestSend(Request, WdfUsbTargetPipeGetIoTarget(pipe), WDF_NO_SEND_OPTIONS)) {
-        status = WdfRequestGetStatus(Request);
+    if (!SendStage(Request, pipe, rwContext, &status)) {
         NT_ASSERT(!NT_SUCCESS(status));
         rwContext->Mdl = NULL;
     }
@@ -310,6 +346,12 @@ Routine Description:
         goto End;
     }
 
+    if (InterlockedCompareExchange(&rwContext->Stopping, 0, 0) != 0) {
+        status = (rwContext->Numxfer != 0) ? STATUS_SUCCESS : STATUS_CANCELLED;
+        WdfRequestSetInformation(Request, rwContext->Numxfer);
+        goto End;
+    }
+
     stageLength = (rwContext->Length > rwContext->StageMax) ? rwContext->StageMax : rwContext->Length;
 
     MmPrepareMdlForReuse(rwContext->Mdl);
@@ -359,8 +401,10 @@ Routine Description:
 
     WdfRequestSetCompletionRoutine(Request, UsbSamp_EvtReadWriteCompletion, deviceContext);
 
-    if (!WdfRequestSend(Request, WdfUsbTargetPipeGetIoTarget(pipe), WDF_NO_SEND_OPTIONS)) {
-        status = WdfRequestGetStatus(Request);
+    if (!SendStage(Request, pipe, rwContext, &status)) {
+        if (status == STATUS_CANCELLED && rwContext->Numxfer != 0) {
+            status = STATUS_SUCCESS;
+        }
         WdfRequestSetInformation(Request, rwContext->Numxfer);
         goto End;
     }

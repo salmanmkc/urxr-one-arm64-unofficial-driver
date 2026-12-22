@@ -191,6 +191,7 @@ typedef struct _REQUEST_CONTEXT {
     ULONG             StageMax;       // max bytes per URB for this request
     ULONG             LastStageLength;
     USBD_PIPE_HANDLE  UsbdPipeHandle; // bulk or stream pipe handle used for the URBs
+    volatile LONG     Stopping;       // set by EvtIoStop; no further stages are sent
 } REQUEST_CONTEXT, * PREQUEST_CONTEXT;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(REQUEST_CONTEXT, GetRequestContext)
