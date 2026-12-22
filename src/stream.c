@@ -132,7 +132,6 @@ Return Value:
     PUSBSAMP_STREAM_INFO pStreamInfo;
     NTSTATUS             status;
     PURB                 pUrb = NULL;
-    ULONG                i;
 
     PAGED_CODE();
 
@@ -209,11 +208,6 @@ Return Value:
         goto End;
     }
 
-    for(i = 0; i < supportedStreams; i++)
-    {
-        pStreamInfo->StreamList[i].StreamID = i + 1;
-    }
-
     status = USBD_UrbAllocate(DeviceContext->UsbdHandle, &pUrb);
 
     if (!NT_SUCCESS(status)){
@@ -222,12 +216,10 @@ Return Value:
         goto End;
     }
 
-    pUrb->UrbOpenStaticStreams.Hdr.Length = sizeof(struct _URB_OPEN_STATIC_STREAMS);
-    pUrb->UrbOpenStaticStreams.Hdr.Function = URB_FUNCTION_OPEN_STATIC_STREAMS;
-    pUrb->UrbOpenStaticStreams.PipeHandle = WdfUsbTargetPipeWdmGetPipeHandle(Pipe);
-    pUrb->UrbOpenStaticStreams.NumberOfStreams = pStreamInfo->NumberOfStreams;
-    pUrb->UrbOpenStaticStreams.StreamInfoSize = sizeof(USBD_STREAM_INFORMATION);
-    pUrb->UrbOpenStaticStreams.Streams = pStreamInfo->StreamList;
+    UsbBuildOpenStaticStreamsRequest(pUrb,
+                                     WdfUsbTargetPipeWdmGetPipeHandle(Pipe),
+                                     (USHORT)pStreamInfo->NumberOfStreams,
+                                     pStreamInfo->StreamList);
 
     // Send the URB down the stack
     #pragma prefast(suppress:__WARNING_WRITE_OVERRUN, "SAL noise")
