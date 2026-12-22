@@ -5,8 +5,8 @@ URXR Connect (companion mode for Unseen Reality URXR One glasses). The
 vendor ships this driver for x64 only (`UsbStreamDriver.sys`, KMDF 1.15,
 `NTamd64`). Windows on ARM can run x64 apps under emulation but can't load
 x64 kernel drivers, so the vendor's driver never loads there. This repo is a
-native ARM64 build of that driver, so the rest of the x64 software can run
-under emulation as normal.
+native ARM64 build of that driver. With it in place, the rest of the vendor's
+x64 software at least has a chance to run under emulation, but that's untested.
 
 > [!WARNING]
 > **Experimental and untested on hardware.** It builds, passes `infverif`
