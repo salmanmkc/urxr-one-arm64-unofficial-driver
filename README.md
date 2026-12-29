@@ -84,12 +84,15 @@ your PC will trust once the `.cer` is imported.
 > [!CAUTION]
 > This needs test signing, which on most PCs means **turning Secure Boot
 > off** in the UEFI setup. Possible side effects:
-> - A BitLocker recovery prompt. The script suspends BitLocker for one reboot
->   to avoid it; make sure you have your recovery key anyway.
+> - A BitLocker recovery prompt. Step 1 suspends BitLocker to avoid it; make
+>   sure you have your recovery key anyway.
 > - Some games' anti-cheat and some DRM may refuse to run.
 > - A "Test Mode" watermark on the desktop.
 
-1. Turn Secure Boot off in the UEFI setup.
+1. Suspend BitLocker first, because turning Secure Boot off can trigger a
+   recovery prompt by itself. In an elevated PowerShell:
+   `Suspend-BitLocker -MountPoint C: -RebootCount 3`. Then turn Secure Boot
+   off in the UEFI setup.
 2. In an elevated PowerShell, run `.\install.ps1 -EnableTestSigning`, then reboot.
 3. Run `.\install.ps1` again to import the certificate and install the driver.
 4. Plug in the glasses. Device Manager should show *UsbStreamDriver Device* →
